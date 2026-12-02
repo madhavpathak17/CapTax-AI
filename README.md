@@ -45,3 +45,7 @@ CapTax AI is developed collaboratively by the project team, with contributions a
 ## Project Maintenance
 
 The project follows a modular structure to keep its frontend, backend, and data-processing components organized and easier to maintain.
+
+## Project Goals
+
+CapTax AI aims to simplify investment transaction management by bringing broker data, capital gains calculations, and foreign asset information together in one application.
