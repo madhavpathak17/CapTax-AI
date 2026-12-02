@@ -17,5 +17,9 @@ __pycache__/
 *.pyo
 *.pyd
 
+# Local backend virtual environment
+backend/.venv312-test/
 
 backend.zip
+
+backend/.venv312-test/
