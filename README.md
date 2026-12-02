@@ -37,3 +37,7 @@ The authenticated workspace includes an AI-powered assistant. It uses Groq's API
 - Exchange rates require the configured provider to be reachable. Do not treat unavailable rates as zero.
 - India (IN) and INR are the default preferences. Jurisdiction selection informs assistant responses but does not mean that jurisdiction-specific statutory tax calculations are implemented. Holding-period logic remains a simplified academic rule, not jurisdiction-specific tax advice.
 - FIFO matching pools are currency-specific. Cross-currency buys/sells of the same underlying asset need an explicit asset identifier and a reviewed FX/cost-basis policy before they can be matched together accurately.
+
+## Project Collaboration
+
+CapTax AI is developed collaboratively by the project team, with contributions across frontend development, backend services, and application improvements.
