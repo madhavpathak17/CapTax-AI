@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
-import { submitPasswordReset } from '../services/api'
+import { getApiErrorMessage, submitPasswordReset } from '../services/api'
 
 function ResetPassword() {
   const [searchParams] = useSearchParams()
@@ -37,10 +37,10 @@ function ResetPassword() {
       setSuccess(result?.message || 'Password updated. You can now sign in.')
       window.setTimeout(() => navigate('/login', { replace: true }), 1200)
     } catch (requestError) {
-      setError(
-        requestError.response?.data?.detail ||
-        'We could not reset the password. Please request a new reset link.'
-      )
+      setError(getApiErrorMessage(
+        requestError,
+        'We could not reset the password. Please request a new reset link.',
+      ))
     } finally {
       setLoading(false)
     }

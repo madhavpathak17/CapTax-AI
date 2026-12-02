@@ -1,7 +1,29 @@
 import axios from 'axios'
 
+export const getApiErrorMessage = (error, fallback = 'The request could not be completed.') => {
+  const detail = error?.response?.data?.detail
+
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail
+  }
+
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => typeof item === 'string' ? item : item?.msg)
+      .filter((message) => typeof message === 'string' && message.trim())
+
+    if (messages.length > 0) {
+      return messages.join(' ')
+    }
+  }
+
+  return fallback
+}
+
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:8000',
+  baseURL:
+    import.meta.env.VITE_API_BASE_URL ||
+    '/api',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -42,6 +64,11 @@ export const registerUser = async (userData) => {
 
 export const loginUser = async (userData) => {
   const response = await api.post('/auth/login', userData)
+  return response.data
+}
+
+export const updateUserProfile = async (profile) => {
+  const response = await api.put('/auth/me', profile)
   return response.data
 }
 

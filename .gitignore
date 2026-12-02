@@ -2,8 +2,20 @@
 # Environment variables
 .env
 *.env
+.env.*
+!.env.example
+
+# Generated frontend and Python files
+node_modules/
+dist/
+.venv/
+venv/
 
 # Python generated files
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
 
+
+backend.zip

@@ -19,17 +19,32 @@ def connect_to_database():
     if not MONGODB_URL:
         raise ValueError("MONGODB_URL is not set in .env")
 
-    client = MongoClient(
+    new_client = MongoClient(
         MONGODB_URL,
         serverSelectionTimeoutMS=5000
     )
 
-    # Test the connection
-    client.admin.command("ping")
+    try:
+        new_client.admin.command("ping")
+    except Exception:
+        new_client.close()
+        raise
 
-    database = client[DATABASE_NAME]
+    if client is not None:
+        client.close()
 
-    print("MongoDB connected successfully!")
+    client = new_client
+    database = new_client[DATABASE_NAME]
+
+
+def close_database_connection():
+    global client, database
+
+    if client is not None:
+        client.close()
+
+    client = None
+    database = None
 
 
 def get_database():

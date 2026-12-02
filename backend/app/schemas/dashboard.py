@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+
+from pydantic import BaseModel, Field
 from typing import List
 
 
@@ -31,5 +32,10 @@ class DashboardSummary(BaseModel):
 
     foreign_dividend_income: float
     foreign_tax_paid: float
+
+    # Foreign asset values grouped by their original currency
+    foreign_currency_totals: List[DashboardForeignCurrencyTotal] = Field(
+        default_factory=list
+    )
 
     remaining_holdings: int

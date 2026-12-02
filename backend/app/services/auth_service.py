@@ -26,8 +26,10 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def create_access_token(user_id: str):
     secret_key = os.getenv("JWT_SECRET_KEY")
-    if not secret_key:
-        raise RuntimeError("JWT_SECRET_KEY is not configured.")
+    if not secret_key or len(secret_key.encode("utf-8")) < 32:
+        raise RuntimeError(
+            "JWT_SECRET_KEY must be configured with at least 32 bytes."
+        )
     algorithm = os.getenv("JWT_ALGORITHM", "HS256")
     expire_minutes = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
     expire = datetime.now(timezone.utc) + timedelta(minutes=expire_minutes)
@@ -47,6 +49,8 @@ def _public_user(user: dict, user_id: str | None = None):
         "username": user.get("username"),
         "mobile": user.get("mobile"),
         "email": user.get("email", ""),
+        "display_currency": user.get("display_currency", "INR"),
+        "tax_jurisdiction": user.get("tax_jurisdiction", "IN"),
     }
 
 
@@ -95,6 +99,43 @@ def login_user(email: str, password: str):
         "token_type": "bearer",
         "user": _public_user(user, user_id),
     }
+
+
+def update_user_profile(user_id, name: str, username: str, mobile: str):
+    database = get_database()
+    if database is None:
+        raise RuntimeError("Database is not connected.")
+
+    users = database["users"]
+    _ensure_user_indexes(users)
+    normalized_username = username.strip().lower()
+
+    if users.find_one({
+        "username": normalized_username,
+        "_id": {"$ne": user_id},
+    }):
+        return {"duplicate_username": True}
+
+    try:
+        result = users.update_one(
+            {"_id": user_id},
+            {"$set": {
+                "name": name.strip(),
+                "username": normalized_username,
+                "mobile": mobile.strip(),
+                "updated_at": datetime.now(timezone.utc),
+            }},
+        )
+    except DuplicateKeyError:
+        return {"duplicate_username": True}
+
+    if not result.matched_count:
+        return None
+
+    updated_user = users.find_one({"_id": user_id})
+    if updated_user is None:
+        return None
+    return _public_user(updated_user, str(user_id))
 
 
 def request_password_reset(email: str):

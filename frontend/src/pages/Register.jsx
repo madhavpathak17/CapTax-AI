@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { getApiErrorMessage } from '../services/api'
 
 function Register() {
   const { register } = useAuth()
@@ -30,17 +31,14 @@ function Register() {
 
       navigate('/login')
     } catch (error) {
-      setError(
-        error.response?.data?.detail ||
-        'Registration failed. Please try again.'
-      )
+      setError(getApiErrorMessage(error, 'Registration failed. Please try again.'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-primary)] px-6 text-[var(--text-primary)] transition-colors duration-200">
+    <div className="auth-page flex min-h-screen items-center justify-center px-6 py-12 text-[var(--text-primary)] transition-colors duration-200">
 
       <div className="w-full max-w-md">
 
@@ -71,7 +69,7 @@ function Register() {
 
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm transition-colors duration-200"
+          className="auth-card rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)]/95 p-6 shadow-sm transition-colors duration-200"
         >
 
           {error && (

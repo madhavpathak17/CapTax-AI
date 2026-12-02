@@ -1,348 +1,195 @@
+
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import lru_cache
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import json
 
-
 FRANKFURTER_API = "https://api.frankfurter.dev/v2"
 
-
 SUPPORTED_CURRENCIES = {
-    "INR",
-    "USD",
-    "EUR",
-    "GBP",
-    "JPY",
-    "AUD",
-    "CAD",
-    "CHF",
-    "SGD",
+    "INR", "USD", "EUR", "GBP", "JPY",
+    "AUD", "CAD", "CHF", "SGD"
 }
 
 
-def _request_json(url: str):
+def _normalize_date(value):
+    if isinstance(value, datetime):
+        return value.date()
+
+    if isinstance(value, date):
+        return value
+
+    if isinstance(value, str):
+        return date.fromisoformat(value[:10])
+
+    raise ValueError("Invalid date. Use YYYY-MM-DD.")
+
+
+def _request_json(url):
     request = Request(
         url,
         headers={
-            "User-Agent": "CapTax-AI/1.0"
-        },
+            "User-Agent": "CapTax-AI/1.0",
+            "Accept": "application/json"
+        }
     )
 
-    with urlopen(request, timeout=10) as response:
-        return json.loads(
-            response.read().decode("utf-8")
-        )
+    try:
+        with urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    except HTTPError as exc:
+        if exc.code in (404, 422):
+            return None
+        raise RuntimeError(
+            f"Exchange-rate provider returned HTTP {exc.code}."
+        ) from exc
+
+    except (URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError(
+            "Unable to connect to the exchange-rate provider."
+        ) from exc
+
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            "Exchange-rate provider returned invalid data."
+        ) from exc
 
 
-def _parse_decimal(value):
-    return Decimal(str(value))
+@lru_cache(maxsize=1024)
+def get_historical_rate(base_currency, quote_currency, target_date):
+    base = str(base_currency).upper().strip()
+    quote = str(quote_currency).upper().strip()
 
+    if base not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"Unsupported currency: {base}")
 
-def _normalize_date(value):
-    """
-    Convert date/datetime/string values into
-    YYYY-MM-DD format.
+    if quote not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"Unsupported currency: {quote}")
 
-    MongoDB transactions may contain datetime values
-    such as:
-        2026-01-10T00:00:00
+    requested_date = _normalize_date(target_date)
 
-    The FX API requires:
-        2026-01-10
-    """
+    if requested_date > date.today():
+        raise ValueError("Future exchange-rate dates are not supported.")
 
-    if isinstance(value, datetime):
-        return value.date().isoformat()
-
-    if isinstance(value, date):
-        return value.isoformat()
-
-    value = str(value).strip()
-
-    if "T" in value:
-        value = value.split("T")[0]
-
-    if " " in value:
-        value = value.split(" ")[0]
-
-    # Validate that the final value is a real date.
-    date.fromisoformat(value)
-
-    return value
-
-
-@lru_cache(maxsize=512)
-def get_historical_rate(
-    base_currency: str,
-    quote_currency: str,
-    target_date: str,
-):
-    base_currency = (
-        base_currency.upper().strip()
-    )
-
-    quote_currency = (
-        quote_currency.upper().strip()
-    )
-
-    target_date = _normalize_date(target_date)
-
-    if base_currency == quote_currency:
+    if base == quote:
         return {
-            "date": target_date,
-            "base": base_currency,
-            "quote": quote_currency,
-            "rate": Decimal("1"),
-            "source": "same_currency",
+            "base": base,
+            "quote": quote,
+            "rate": 1.0,
+            "date": requested_date.isoformat(),
+            "source": "Same currency"
         }
 
-    requested_date = date.fromisoformat(
-        target_date
-    )
+    last_error = None
 
-    # Prefer FBIL provider data for INR pairs.
-    rate = _get_fbil_rate(
-        base_currency,
-        quote_currency,
-        requested_date,
-    )
-
-    if rate:
-        return rate
-
-    # Fallback to Frankfurter.
-    rate = _get_frankfurter_rate(
-        base_currency,
-        quote_currency,
-        requested_date,
-    )
-
-    if rate:
-        return rate
-
-    raise ValueError(
-        f"No exchange rate available for "
-        f"{base_currency}/{quote_currency} "
-        f"around {target_date}."
-    )
-
-
-def _get_fbil_rate(
-    base_currency: str,
-    quote_currency: str,
-    requested_date: date,
-):
-    """
-    Retrieve INR-related rates from the FBIL
-    provider through Frankfurter.
-    """
-
-    if (
-        base_currency != "INR"
-        and quote_currency != "INR"
-    ):
-        return None
-
-    for offset in range(0, 8):
-        lookup_date = (
-            requested_date
-            - timedelta(days=offset)
-        )
-
-        params = urlencode(
-            {
-                "date": lookup_date.isoformat(),
-                "base": "INR",
-                "quotes": (
-                    base_currency
-                    if quote_currency == "INR"
-                    else quote_currency
-                ),
-                "providers": "fbil",
-            }
-        )
+    # Try the requested date and the previous 7 calendar days.
+    # This handles weekends and provider holidays.
+    for days_back in range(8):
+        lookup_date = requested_date - timedelta(days=days_back)
 
         url = (
-            f"{FRANKFURTER_API}"
-            f"/providers/fbil/rates?"
-            f"{params}"
+            f"{FRANKFURTER_API}/rate/"
+            f"{base}/{quote}?date={lookup_date.isoformat()}"
         )
 
         try:
             data = _request_json(url)
 
-        except (
-            HTTPError,
-            URLError,
-            TimeoutError,
-            ValueError,
-        ):
-            continue
-
-        if not data:
-            continue
-
-        for row in data:
-            row_base = (
-                row.get("base", "")
-                .upper()
-            )
-
-            row_quote = (
-                row.get("quote", "")
-                .upper()
-            )
-
-            row_rate = row.get("rate")
-
-            if row_rate is None:
+            if not data:
                 continue
 
-            rate = _parse_decimal(
-                row_rate
-            )
+            raw_rate = data.get("rate")
 
-            # INR -> foreign currency
-            if (
-                base_currency == "INR"
-                and row_quote == quote_currency
-            ):
-                return {
-                    "date": row.get(
-                        "date",
-                        lookup_date.isoformat(),
-                    ),
-                    "base": base_currency,
-                    "quote": quote_currency,
-                    "rate": (
-                        Decimal("1") / rate
-                    ),
-                    "source": "FBIL",
-                }
+            if raw_rate is None:
+                continue
 
-            # Foreign currency -> INR
-            if (
-                quote_currency == "INR"
-                and row_quote == base_currency
-            ):
-                return {
-                    "date": row.get(
-                        "date",
-                        lookup_date.isoformat(),
-                    ),
-                    "base": base_currency,
-                    "quote": quote_currency,
-                    "rate": rate,
-                    "source": "FBIL",
-                }
+            rate = Decimal(str(raw_rate))
 
-    return None
+            if not rate.is_finite() or rate <= 0:
+                continue
 
+            actual_date = data.get("date", lookup_date.isoformat())
 
-def _get_frankfurter_rate(
-    base_currency: str,
-    quote_currency: str,
-    requested_date: date,
-):
-    """
-    Retrieve historical exchange rates from
-    Frankfurter.
+            return {
+                "base": base,
+                "quote": quote,
+                "rate": float(rate),
+                "date": str(actual_date),
+                "source": "Frankfurter"
+            }
 
-    Weekends/holidays are handled by looking
-    backward up to seven days.
-    """
+        except RuntimeError as exc:
+            last_error = exc
+            break
 
-    for offset in range(0, 8):
-        lookup_date = (
-            requested_date
-            - timedelta(days=offset)
-        )
-
-        url = (
-            f"{FRANKFURTER_API}"
-            f"/rate/"
-            f"{base_currency.lower()}/"
-            f"{quote_currency.lower()}"
-            f"?date={lookup_date.isoformat()}"
-        )
-
-        try:
-            data = _request_json(url)
-
-        except (
-            HTTPError,
-            URLError,
-            TimeoutError,
-            ValueError,
-        ):
+        except (InvalidOperation, TypeError, ValueError):
             continue
 
-        if not data:
-            continue
+    if last_error:
+        raise last_error
 
-        rate = data.get("rate")
+    raise ValueError(
+        f"No exchange rate found for {base}/{quote} "
+        f"on or before {requested_date.isoformat()}."
+    )
 
-        if rate is None:
-            continue
 
+def convert_to_inr(amount, currency, transaction_date=None, *, target_date=None):
+    if transaction_date is None:
+        transaction_date = target_date
+    elif target_date is not None:
+        raise ValueError("Pass either transaction_date or target_date, not both.")
+
+    currency = str(currency).upper().strip()
+
+    try:
+        amount_decimal = Decimal(str(amount))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("Invalid amount.") from exc
+
+    if not amount_decimal.is_finite():
+        raise ValueError("Amount must be a valid finite number.")
+
+    if currency == "INR":
         return {
-            "date": data.get(
-                "date",
-                lookup_date.isoformat(),
+            "original_amount": float(amount_decimal),
+            "original_currency": "INR",
+            "converted_amount": float(
+                amount_decimal.quantize(Decimal("0.01"))
             ),
-            "base": base_currency,
-            "quote": quote_currency,
-            "rate": _parse_decimal(rate),
-            "source": "Frankfurter",
+            "inr_amount": float(
+                amount_decimal.quantize(Decimal("0.01"))
+            ),
+            "currency": "INR",
+            "exchange_rate": 1.0,
+            "rate": 1.0,
+            "rate_date": _normalize_date(transaction_date).isoformat(),
+            "source": "Same currency"
         }
 
-    return None
-
-
-def convert_to_inr(
-    amount,
-    currency: str,
-    transaction_date,
-):
-    """
-    Convert an amount from its original currency
-    into INR using the historical exchange rate
-    applicable to the transaction date.
-    """
-
-    currency = (
-        currency.upper().strip()
+    rate_data = get_historical_rate(
+        currency,
+        "INR",
+        _normalize_date(transaction_date).isoformat()
     )
 
-    amount = _parse_decimal(amount)
-
-    # IMPORTANT:
-    # Normalize datetime -> YYYY-MM-DD.
-    date_string = _normalize_date(
-        transaction_date
-    )
-
-    result = get_historical_rate(
-        base_currency=currency,
-        quote_currency="INR",
-        target_date=date_string,
-    )
-
-    converted_amount = (
-        amount * result["rate"]
-    ).quantize(
+    rate = Decimal(str(rate_data["rate"]))
+    converted = (amount_decimal * rate).quantize(
         Decimal("0.01"),
-        rounding=ROUND_HALF_UP,
+        rounding=ROUND_HALF_UP
     )
 
     return {
-        "original_amount": amount,
+        "original_amount": float(amount_decimal),
         "original_currency": currency,
-        "inr_amount": converted_amount,
-        "rate": result["rate"],
-        "rate_date": result["date"],
-        "source": result["source"],
+        "converted_amount": float(converted),
+        "inr_amount": float(converted),
+        "currency": "INR",
+        "exchange_rate": float(rate),
+        "rate": float(rate),
+        "rate_date": rate_data["date"],
+        "source": rate_data["source"]
     }

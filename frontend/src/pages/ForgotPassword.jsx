@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, MailCheck, ShieldCheck } from 'lucide-react'
-import { requestPasswordReset } from '../services/api'
+import { getApiErrorMessage, requestPasswordReset } from '../services/api'
 
 function ForgotPassword() {
   const [email, setEmail] = useState('')
@@ -24,12 +24,12 @@ function ForgotPassword() {
     } catch (requestError) {
       const status = requestError.response?.status
       if (status === 404 || status === 405) {
-        setError('Password recovery is not enabled on the backend yet. The frontend is ready, but the FastAPI recovery endpoint must be added.')
+        setError('Password recovery is unavailable on the configured backend. Please contact support.')
       } else {
-        setError(
-          requestError.response?.data?.detail ||
-          'We could not submit the request. Please check the server connection and try again.'
-        )
+        setError(getApiErrorMessage(
+          requestError,
+          'We could not submit the request. Please check the server connection and try again.',
+        ))
       }
     } finally {
       setLoading(false)

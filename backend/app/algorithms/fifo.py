@@ -23,14 +23,16 @@ def calculate_fifo(
     grouped_transactions = defaultdict(list)
 
     for transaction in transactions:
-        grouped_transactions[
-            transaction["symbol"]
-        ].append(transaction)
+        # Cost basis and proceeds can only be compared directly when both
+        # lots use the same currency. Keep inventory pools currency-specific.
+        currency = str(transaction.get("currency", "INR")).upper()
+        pool_key = (transaction["symbol"], currency)
+        grouped_transactions[pool_key].append(transaction)
 
     matches = []
     remaining_holdings = []
 
-    for symbol, symbol_transactions in grouped_transactions.items():
+    for (symbol, pool_currency), symbol_transactions in grouped_transactions.items():
 
         symbol_transactions.sort(
             key=lambda transaction: transaction["date"]
@@ -112,7 +114,9 @@ def calculate_fifo(
                             "quantity": matched_quantity,
                             "buy_price": oldest_lot["price"],
                             "sell_price": sell_price,
-                            "currency": transaction["currency"],
+                            "currency": pool_currency,
+                            "buy_currency": oldest_lot["currency"],
+                            "sell_currency": str(transaction.get("currency", "INR")).upper(),
                             "cost_basis": round(
                                 cost_basis,
                                 2,
@@ -149,7 +153,6 @@ def calculate_fifo(
                         buy_lots.pop(0)
 
                 if sell_quantity > 0:
-
                     matches.append(
                         {
                             "symbol": symbol,
@@ -158,22 +161,19 @@ def calculate_fifo(
                             "quantity": sell_quantity,
                             "buy_price": 0,
                             "sell_price": sell_price,
-                            "currency": transaction["currency"],
+                            "currency": pool_currency,
+                            "buy_currency": None,
+                            "sell_currency": pool_currency,
                             "cost_basis": 0,
                             "sale_value": round(
                                 sell_quantity * sell_price,
                                 2,
                             ),
-                            "gain_loss": round(
-                                sell_quantity * sell_price,
-                                2,
-                            ),
+                            "gain_loss": 0,
                             "holding_days": 0,
                             "classification": "UNMATCHED",
                             "buy_transaction_id": None,
-                            "sell_transaction_id": transaction[
-                                "id"
-                            ],
+                            "sell_transaction_id": transaction["id"],
                         }
                     )
 

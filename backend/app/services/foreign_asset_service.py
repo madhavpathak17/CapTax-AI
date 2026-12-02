@@ -179,53 +179,44 @@ def delete_foreign_asset(
 def get_foreign_asset_summary(
     user_id: ObjectId,
 ):
-    assets = get_user_foreign_assets(
-        user_id
-    )
+    assets = get_user_foreign_assets(user_id)
 
-    total_current_value = sum(
-        asset["current_value"]
-        for asset in assets
-    )
+    # Monetary values in different currencies must never be added directly.
+    grouped = {}
+    for asset in assets:
+        currency = (asset.get("currency") or "USD").upper()
+        bucket = grouped.setdefault(currency, {
+            "currency": currency,
+            "current_value": 0.0,
+            "peak_value": 0.0,
+            "dividend_income": 0.0,
+            "foreign_tax_paid": 0.0,
+            "asset_count": 0,
+        })
+        bucket["current_value"] += float(asset.get("current_value", 0) or 0)
+        bucket["peak_value"] += float(asset.get("peak_value", 0) or 0)
+        bucket["dividend_income"] += float(asset.get("dividend_income", 0) or 0)
+        bucket["foreign_tax_paid"] += float(asset.get("foreign_tax_paid", 0) or 0)
+        bucket["asset_count"] += 1
 
-    total_peak_value = sum(
-        asset["peak_value"]
-        for asset in assets
-    )
+    totals_by_currency = []
+    for currency in sorted(grouped):
+        item = grouped[currency]
+        totals_by_currency.append({
+            key: (round(value, 2) if isinstance(value, float) else value)
+            for key, value in item.items()
+        })
 
-    total_dividend_income = sum(
-        asset["dividend_income"]
-        for asset in assets
-    )
-
-    total_foreign_tax_paid = sum(
-        asset["foreign_tax_paid"]
-        for asset in assets
-    )
-
+    # Preserve old summary fields for clients, but only populate them when all
+    # assets share a currency. The frontend should use totals_by_currency.
+    single = totals_by_currency[0] if len(totals_by_currency) == 1 else None
     return {
         "total_assets": len(assets),
-
-        "total_current_value": round(
-            total_current_value,
-            2,
-        ),
-
-        "total_peak_value": round(
-            total_peak_value,
-            2,
-        ),
-
-        "total_dividend_income": round(
-            total_dividend_income,
-            2,
-        ),
-
-        "total_foreign_tax_paid": round(
-            total_foreign_tax_paid,
-            2,
-        ),
-
+        "total_current_value": single["current_value"] if single else 0.0,
+        "total_peak_value": single["peak_value"] if single else 0.0,
+        "total_dividend_income": single["dividend_income"] if single else 0.0,
+        "total_foreign_tax_paid": single["foreign_tax_paid"] if single else 0.0,
+        "totals_by_currency": totals_by_currency,
         "assets": assets,
     }
 

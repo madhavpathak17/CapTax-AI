@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.dependencies.auth import get_current_user
@@ -11,6 +13,8 @@ router = APIRouter(
     prefix="/tax-analytics",
     tags=["Tax Analytics"],
 )
+
+logger = logging.getLogger(__name__)
 
 
 @router.get(
@@ -32,7 +36,11 @@ def get_tax_analytics(
         )
 
     except Exception as error:
+        logger.error(
+            "Tax analytics calculation failed (%s).",
+            type(error).__name__,
+        )
         raise HTTPException(
             status_code=500,
-            detail=f"Unable to calculate tax analytics: {error}",
-        )
+            detail="Unable to calculate tax analytics. Please try again later.",
+        ) from error

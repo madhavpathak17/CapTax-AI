@@ -1,13 +1,19 @@
-from pydantic import BaseModel
-from typing import List
+
+from pydantic import BaseModel, Field
+from typing import List, Optional
 
 
 class TaxAnalyticsMatch(BaseModel):
     symbol: str
+
     buy_date: str
     sell_date: str
+
     quantity: float
+
     currency: str
+    buy_currency: Optional[str] = None
+    sell_currency: Optional[str] = None
 
     buy_price: float
     sell_price: float
@@ -53,7 +59,10 @@ class TaxAnalyticsResponse(BaseModel):
 
     foreign_dividend_income: float
     foreign_tax_paid: float
-    foreign_currency_totals: List[ForeignCurrencyTotal] = []
+
+    foreign_currency_totals: List[ForeignCurrencyTotal] = Field(
+        default_factory=list
+    )
 
     matched_transactions: int
 

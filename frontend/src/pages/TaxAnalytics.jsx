@@ -11,13 +11,27 @@ import {
   TrendingUp,
   WalletCards,
 } from 'lucide-react'
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 
 import { useNavigate } from 'react-router-dom'
 
-import api from '../services/api'
+import api, { getApiErrorMessage } from '../services/api'
+import { useCurrency } from '../context/CurrencyContext'
 
 
 function TaxAnalytics() {
+  const { format } = useCurrency()
   const navigate = useNavigate()
 
   const [analytics, setAnalytics] =
@@ -48,10 +62,7 @@ function TaxAnalytics() {
         error
       )
 
-      setError(
-        error.response?.data?.detail ||
-        'Unable to load tax analytics.'
-      )
+      setError(getApiErrorMessage(error, 'Unable to load tax analytics.'))
 
     } finally {
       setLoading(false)
@@ -62,20 +73,6 @@ function TaxAnalytics() {
   useEffect(() => {
     loadAnalytics()
   }, [])
-
-
-  const formatINR = (value) => {
-    const number =
-      Number(value || 0)
-
-    return `₹${number.toLocaleString(
-      'en-IN',
-      {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }
-    )}`
-  }
 
 
   const currencySymbols = {
@@ -220,7 +217,9 @@ function TaxAnalytics() {
 
 
   const matches =
-    analytics?.matches || []
+    Array.isArray(analytics?.matches)
+      ? analytics.matches
+      : []
 
 
   const netGain =
@@ -228,6 +227,19 @@ function TaxAnalytics() {
       analytics?.net_gain_loss_inr || 0
     )
 
+  const monthlyTrend = buildMonthlyTrend(matches)
+  const gainsByHoldingPeriod = [
+    {
+      term: 'Short-term',
+      gains: Number(analytics?.short_term_gain_inr || 0),
+      losses: -Number(analytics?.short_term_loss_inr || 0),
+    },
+    {
+      term: 'Long-term',
+      gains: Number(analytics?.long_term_gain_inr || 0),
+      losses: -Number(analytics?.long_term_loss_inr || 0),
+    },
+  ]
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] px-6 py-10 text-[var(--text-primary)] transition-colors duration-200 lg:px-10">
@@ -297,7 +309,7 @@ function TaxAnalytics() {
 
           <MetricCard
             label="Net Gain / Loss"
-            value={formatINR(
+            value={format(
               analytics?.net_gain_loss_inr
             )}
             icon={
@@ -318,7 +330,7 @@ function TaxAnalytics() {
 
           <MetricCard
             label="Total Cost Basis"
-            value={formatINR(
+            value={format(
               analytics?.total_cost_basis_inr
             )}
             icon={WalletCards}
@@ -328,7 +340,7 @@ function TaxAnalytics() {
 
           <MetricCard
             label="Total Sale Value"
-            value={formatINR(
+            value={format(
               analytics?.total_sale_value_inr
             )}
             icon={CircleDollarSign}
@@ -355,7 +367,7 @@ function TaxAnalytics() {
 
           <MetricCard
             label="Short-Term Gain"
-            value={formatINR(
+            value={format(
               analytics?.short_term_gain_inr
             )}
             icon={Clock3}
@@ -366,7 +378,7 @@ function TaxAnalytics() {
 
           <MetricCard
             label="Long-Term Gain"
-            value={formatINR(
+            value={format(
               analytics?.long_term_gain_inr
             )}
             icon={TrendingUp}
@@ -393,198 +405,118 @@ function TaxAnalytics() {
         </div>
 
 
-        {/* Gain / Loss Overview */}
+        {/* Realized performance charts */}
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-3">
-
-          <div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm transition-colors duration-200 lg:col-span-2">
-
-            <div className="flex items-center gap-3">
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-primary)] bg-[var(--surface-secondary)]">
-
-                <BarChart3
-                  size={18}
-                  className="text-[var(--accent)]"
-                />
-
-              </div>
-
-
+        <div className="mt-8 grid gap-6 xl:grid-cols-2">
+          <section className="rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm">
+            <div className="flex items-start justify-between gap-4">
               <div>
-
-                <h2 className="font-semibold text-[var(--text-primary)]">
-                  Gain / Loss Overview
-                </h2>
-
+                <h2 className="font-semibold">Realized P&amp;L over time</h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Realized gains and losses calculated in INR.
+                  Monthly FIFO gains and losses, converted at historical transaction-date rates.
                 </p>
-
               </div>
-
+              <BarChart3 size={19} className="mt-1 text-[var(--accent)]" />
             </div>
 
-
-            <div className="mt-8 space-y-6">
-
-              <AnalysisBar
-                label="Total Gains"
-                value={
-                  analytics?.total_gains_inr
-                }
-                max={
-                  Math.max(
-                    Number(
-                      analytics?.total_gains_inr ||
-                      0
-                    ),
-                    Number(
-                      analytics?.total_losses_inr ||
-                      0
-                    ),
-                    1
-                  )
-                }
-                type="gain"
-              />
-
-
-              <AnalysisBar
-                label="Total Losses"
-                value={
-                  analytics?.total_losses_inr
-                }
-                max={
-                  Math.max(
-                    Number(
-                      analytics?.total_gains_inr ||
-                      0
-                    ),
-                    Number(
-                      analytics?.total_losses_inr ||
-                      0
-                    ),
-                    1
-                  )
-                }
-                type="loss"
-              />
-
-
-              <div className="grid gap-4 border-t border-[var(--border-primary)] pt-6 sm:grid-cols-2">
-
-                <div>
-
-                  <p className="text-xs uppercase tracking-wider text-[var(--text-muted)]">
-                    Short-Term
-                  </p>
-
-                  <p className="mt-2 text-lg font-semibold text-[var(--text-primary)]">
-                    {formatINR(
-                      analytics?.short_term_gain_inr
-                    )}
-                  </p>
-
-                </div>
-
-
-                <div>
-
-                  <p className="text-xs uppercase tracking-wider text-[var(--text-muted)]">
-                    Long-Term
-                  </p>
-
-                  <p className="mt-2 text-lg font-semibold text-[var(--text-primary)]">
-                    {formatINR(
-                      analytics?.long_term_gain_inr
-                    )}
-                  </p>
-
-                </div>
-
+            {monthlyTrend.length > 0 ? (
+              <div className="mt-6 h-[300px]" role="img" aria-label="Area chart of monthly realized profit and loss">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={monthlyTrend} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                    <defs>
+                      <linearGradient id="realizedPnlFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="var(--border-secondary)" strokeDasharray="4 4" />
+                    <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                    <YAxis
+                      width={64}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                      tickFormatter={(value) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}
+                    />
+                    <ReferenceLine y={0} stroke="var(--border-primary)" />
+                    <Tooltip
+                      formatter={(value) => [format(Number(value)), 'Net realized']}
+                      contentStyle={{ backgroundColor: 'var(--surface-primary)', borderColor: 'var(--border-primary)', borderRadius: 12 }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="net"
+                      name="Net realized"
+                      stroke="#059669"
+                      strokeWidth={2.5}
+                      fill="url(#realizedPnlFill)"
+                      activeDot={{ r: 5, strokeWidth: 0 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
               </div>
+            ) : (
+              <ChartEmptyState message="Monthly performance will appear after you have completed sales." />
+            )}
+          </section>
 
-            </div>
-
-          </div>
-
-
-          {/* Analysis Summary */}
-
-          <div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm transition-colors duration-200">
-
-            <div className="flex items-center gap-3">
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-primary)] bg-[var(--surface-secondary)]">
-
-                <Calculator
-                  size={18}
-                  className="text-[var(--accent)]"
-                />
-
-              </div>
-
-
+          <section className="rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm">
+            <div className="flex items-start justify-between gap-4">
               <div>
-
-                <h2 className="font-semibold text-[var(--text-primary)]">
-                  Analysis Summary
-                </h2>
-
+                <h2 className="font-semibold">Gain and loss by holding period</h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Calculation methodology
+                  Realized results grouped by short-term and long-term FIFO lots.
                 </p>
-
               </div>
-
+              <Calculator size={19} className="mt-1 text-[var(--accent)]" />
             </div>
-
-
-            <div className="mt-6 space-y-4">
-
-              <SummaryRow
-                label="Matching Method"
-                value="FIFO"
-              />
-
-
-              <SummaryRow
-                label="Currency Basis"
-                value="INR"
-              />
-
-
-              <SummaryRow
-                label="FX Treatment"
-                value="Historical"
-              />
-
-
-              <SummaryRow
-                label="Realized Matches"
-                value={
-                  analytics?.matched_transactions ??
-                  0
-                }
-              />
-
-
-              <SummaryRow
-                label="Net Result"
-                value={formatINR(
-                  analytics?.net_gain_loss_inr
-                )}
-                valueClass={getGainClass(
-                  netGain
-                )}
-              />
-
+            <div className="mt-6 h-[300px]" role="img" aria-label="Bar chart comparing short-term and long-term gains and losses">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={gainsByHoldingPeriod} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                  <CartesianGrid vertical={false} stroke="var(--border-secondary)" strokeDasharray="4 4" />
+                  <XAxis dataKey="term" tickLine={false} axisLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                  <YAxis
+                    width={64}
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    tickFormatter={(value) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}
+                  />
+                  <ReferenceLine y={0} stroke="var(--border-primary)" />
+                  <Tooltip
+                    formatter={(value, name) => [format(Number(value)), name === 'gains' ? 'Gain' : 'Loss']}
+                    contentStyle={{ backgroundColor: 'var(--surface-primary)', borderColor: 'var(--border-primary)', borderRadius: 12 }}
+                  />
+                  <Bar dataKey="gains" name="Gain" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                  <Bar dataKey="losses" name="Loss" fill="#ef4444" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-
-          </div>
-
+          </section>
         </div>
+
+        <section className="mt-6 rounded-2xl border border-[var(--border-primary)] bg-[var(--surface-primary)] p-6 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-primary)] bg-[var(--surface-secondary)]">
+              <Calculator size={18} className="text-[var(--accent)]" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-[var(--text-primary)]">Analysis methodology</h2>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">How this report is calculated.</p>
+            </div>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <SummaryRow label="Matching method" value="FIFO" />
+            <SummaryRow label="Currency basis" value="INR" />
+            <SummaryRow label="FX treatment" value="Historical" />
+            <SummaryRow label="Realized matches" value={analytics?.matched_transactions ?? 0} />
+            <SummaryRow
+              label="Net result"
+              value={format(analytics?.net_gain_loss_inr)}
+              valueClass={getGainClass(netGain)}
+            />
+          </div>
+        </section>
 
 
         {/* Detailed Transactions */}
@@ -786,14 +718,14 @@ function TaxAnalytics() {
 
 
                           <td className="px-6 py-4 font-medium text-[var(--text-primary)]">
-                            {formatINR(
+                            {format(
                               match.cost_basis_inr
                             )}
                           </td>
 
 
                           <td className="px-6 py-4 font-medium text-[var(--text-primary)]">
-                            {formatINR(
+                            {format(
                               match.sale_value_inr
                             )}
                           </td>
@@ -804,7 +736,7 @@ function TaxAnalytics() {
                               gain
                             )}`}
                           >
-                            {formatINR(gain)}
+                            {format(gain)}
                           </td>
 
 
@@ -957,77 +889,6 @@ function MetricCard({
   )
 }
 
-
-function AnalysisBar({
-  label,
-  value,
-  max,
-  type,
-}) {
-
-  const numericValue =
-    Number(value || 0)
-
-
-  const percentage =
-    max > 0
-      ? Math.min(
-          (numericValue / max) * 100,
-          100
-        )
-      : 0
-
-
-  return (
-    <div>
-
-      <div className="flex items-center justify-between">
-
-        <span className="text-sm text-[var(--text-secondary)]">
-          {label}
-        </span>
-
-
-        <span
-          className={
-            type === 'gain'
-              ? 'text-sm font-semibold text-emerald-600 dark:text-emerald-400'
-              : 'text-sm font-semibold text-red-600 dark:text-red-400'
-          }
-        >
-          ₹
-          {numericValue.toLocaleString(
-            'en-IN',
-            {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            }
-          )}
-        </span>
-
-      </div>
-
-
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/[0.05]">
-
-        <div
-          className={`h-full rounded-full transition-all duration-700 ${
-            type === 'gain'
-              ? 'bg-emerald-500 dark:bg-emerald-400'
-              : 'bg-red-500 dark:bg-red-400'
-          }`}
-          style={{
-            width: `${percentage}%`,
-          }}
-        />
-
-      </div>
-
-    </div>
-  )
-}
-
-
 function SummaryRow({
   label,
   value,
@@ -1048,6 +909,38 @@ function SummaryRow({
         {value}
       </span>
 
+    </div>
+  )
+}
+
+function buildMonthlyTrend(matches) {
+  const totalsByMonth = new Map()
+
+  matches.forEach((match) => {
+    const monthKey = String(match.sell_date || '').slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) return
+
+    totalsByMonth.set(
+      monthKey,
+      (totalsByMonth.get(monthKey) || 0) + Number(match.gain_loss_inr || 0)
+    )
+  })
+
+  return [...totalsByMonth.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([monthKey, net]) => ({
+      month: new Date(`${monthKey}-01T12:00:00`).toLocaleDateString('en-IN', {
+        month: 'short',
+        year: '2-digit',
+      }),
+      net,
+    }))
+}
+
+function ChartEmptyState({ message }) {
+  return (
+    <div className="mt-6 flex h-[300px] items-center justify-center rounded-xl border border-dashed border-[var(--border-primary)] bg-[var(--surface-secondary)] px-6 text-center text-sm text-[var(--text-muted)]">
+      {message}
     </div>
   )
 }

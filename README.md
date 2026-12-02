@@ -1,158 +1,39 @@
-# CapTax AI
+# CapTax AI — updated source package
 
-CapTax AI is a multi-broker capital gains and foreign asset tax disclosure platform designed to simplify the management and analysis of investment transactions.
+This package contains the updated frontend and backend source from the supplied ZIPs, with generated dependencies and secrets excluded.
 
-The application allows users to upload transaction data, manage their investment records, calculate capital gains using the FIFO method, track foreign assets, and view tax-related analytics through a web dashboard.
+## Included changes
 
-## Development Workflow
+- Foreign asset summaries now group current value, peak value, dividend income, and foreign tax by original currency instead of adding unlike currencies together.
+- The foreign-assets API schema exposes `totals_by_currency`; the frontend summary cards display those grouped amounts.
+- Tax Analytics converts purchase cost basis using the buy lot's currency and sale proceeds using the sell transaction's currency.
+- FIFO inventory is separated by symbol and currency, avoiding direct price comparisons between unlike currencies.
+- Fixed a malformed `cost_basis_inr` expression in the supplied Tax Analytics service.
+- Added `.env.example` instead of packaging the supplied `.env`.
 
-The project follows a frontend-backend architecture.
-
-1. The React frontend provides the user interface for authentication, transactions, capital gains, foreign assets, and analytics.
-2. The FastAPI backend handles API requests and business logic.
-3. User-specific data is protected using JWT authentication.
-4. Transaction data is processed by backend services before being used for calculations and analytics.
-5. The frontend communicates with the backend through REST API endpoints.
-
-## Current Features
-
-- Multi-broker transaction management
-- FIFO-based capital gains calculation
-- Foreign asset tracking
-- Tax analytics dashboard
-- Transaction upload using CSV and Excel files
-- Buy and sell transaction management
-- Short-term and long-term gain classification
-- Foreign currency to INR conversion
-- JWT-based user authentication
-
-## Technology Stack
-
-### Frontend
-
-- React
-- Vite
-- Tailwind CSS
-- Axios
-- React Router
+## Run locally
 
 ### Backend
 
-- Python
-- FastAPI
-- Pydantic
-- JWT Authentication
+1. Use Python 3.11+ and create/activate a virtual environment in `backend/`.
+2. Install dependencies: `pip install -r requirements.txt`.
+3. Copy `backend/.env.example` to `backend/.env` and set your MongoDB connection string, database name, and a unique JWT secret (`python -c "import secrets; print(secrets.token_urlsafe(48))"`). Add a Groq API key only if AI chat is needed.
+4. Start the API from `backend/`: `python -m uvicorn app.main:app --reload`.
+5. Check `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/docs`.
 
-### Database
+The authenticated workspace includes an AI-powered assistant. It uses Groq's API with the configured GPT-OSS model. Keep `GROQ_API_KEY` exclusively in the backend environment; it is never sent to the browser. User questions and conversation messages are sent to Groq for replies. Transaction context is excluded unless the user opts in; when enabled, the assistant receives aggregate counts, symbols, and up to 20 recent transactions using a limited set of transaction fields. Without a Groq key, the API reports that chat is unavailable rather than returning a fabricated answer.
 
-- MongoDB
+### Frontend
 
-## Transaction Processing
+1. In `frontend/`, run `npm ci`.
+2. Run `npm run dev`.
+3. The Vite development server uses the `/api` proxy to reach `http://127.0.0.1:8000`. Configure `VITE_API_BASE_URL` to the deployed FastAPI origin before creating a production build.
 
-Users can upload transaction data from supported broker statements in CSV or Excel format.
+## Verification notes and limitations
 
-The system processes the uploaded transactions and stores them against the authenticated user's account.
-
-The transaction module supports:
-
-- Transaction date
-- Stock/asset symbol
-- Asset type
-- Transaction type
-- Quantity
-- Price
-- Currency
-- Broker information
-
-## Capital Gains Calculation
-
-CapTax AI uses the First In, First Out (FIFO) method for matching sell transactions with previously purchased lots.
-
-The calculation process:
-
-1. Transactions are grouped by asset symbol.
-2. Transactions are ordered by date.
-3. Buy transactions are maintained as purchase lots.
-4. Sell transactions are matched with the oldest available purchase lots.
-5. Cost basis and sale value are calculated for each matched quantity.
-6. Gain or loss is calculated.
-7. The holding period is determined.
-8. Transactions are classified as short-term or long-term according to the configured holding period.
-
-## Foreign Asset Management
-
-The application provides functionality for recording and managing foreign assets.
-
-Users can maintain information about their foreign investments and view a summary of their recorded foreign assets.
-
-## Tax Analytics
-
-The dashboard provides tax-related analytics based on the user's transaction data.
-
-The system can provide information such as:
-
-- Total capital gains
-- Short-term gains
-- Long-term gains
-- Transaction summaries
-- Portfolio-related statistics
-
-## Supported Transaction Data
-
-CapTax AI processes investment transaction records containing:
-
-- Transaction date
-- Asset symbol
-- Asset type
-- Buy or sell transaction type
-- Quantity
-- Price
-- Currency
-- Broker namegit status
-
-## Capital Gains Processing
-
-CapTax AI processes buy and sell transactions using FIFO (First-In, First-Out) matching.
-
-The calculation workflow includes:
-
-- Matching sell transactions with the earliest available buy transactions
-- Calculating the acquisition cost of matched units
-- Calculating the selling value of assets
-- Determining realized capital gains or losses
-- Maintaining remaining quantities for future transaction matching
-
-## Project Development Workflow
-
-The project follows a modular development workflow where frontend, backend, data processing, and tax calculation components are developed and tested separately.
-
-Each major feature is integrated into the main application after validation to maintain a reliable and organized codebase.
-
-## Authentication
-
-CapTax AI uses JWT-based authentication to protect user-specific application data.
-
-Authenticated users can access their own transactions, capital gains information, foreign assets, and dashboard analytics.
-
-## Project Structure
-
-```text
-CapTax-AI/
-├── backend/
-│   ├── app/
-│   │   ├── algorithms/
-│   │   ├── routes/
-│   │   ├── schemas/
-│   │   └── services/
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   └── package.json
-│
-├── docs/
-├── data/
-├── sample_transactions.csv
-├── .gitignore
-└── README.md
+- Set `CORS_ORIGINS` to a comma-separated list of exact frontend origins in production. The API health check returns HTTP 503 when MongoDB is unavailable.
+- Configure MongoDB and JWT secrets through deployment environment variables; use a random JWT secret of at least 32 bytes.
+- Password-reset emails require valid SMTP settings. Without them, the endpoint deliberately returns a generic response and does not send an email.
+- Exchange rates require the configured provider to be reachable. Do not treat unavailable rates as zero.
+- India (IN) and INR are the default preferences. Jurisdiction selection informs assistant responses but does not mean that jurisdiction-specific statutory tax calculations are implemented. Holding-period logic remains a simplified academic rule, not jurisdiction-specific tax advice.
+- FIFO matching pools are currency-specific. Cross-currency buys/sells of the same underlying asset need an explicit asset identifier and a reviewed FX/cost-basis policy before they can be matched together accurately.

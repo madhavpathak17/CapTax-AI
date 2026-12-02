@@ -2,16 +2,21 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
+  BrainCircuit,
   ChevronDown,
   FileSpreadsheet,
   Globe2,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
+  PencilLine,
   ShieldCheck,
   TrendingUp,
   UserRound,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useCurrency, CURRENCIES } from '../../context/CurrencyContext'
+import ProfileDialog from './ProfileDialog'
 
 const navigation = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -19,13 +24,18 @@ const navigation = [
   { label: 'Capital Gains', path: '/capital-gains', icon: TrendingUp },
   { label: 'Foreign Assets', path: '/foreign-assets', icon: Globe2 },
   { label: 'Tax Analytics', path: '/tax-analytics', icon: BarChart3 },
+  { label: 'AI Chat', path: '/assistant', icon: MessageCircle },
+  { label: 'Stock Prediction', path: '/stock-prediction', icon: BrainCircuit },
 ]
 
 export default function AuthenticatedLayout({ children }) {
   const { user, logout } = useAuth()
+  const { currency, jurisdiction, updatePreferences, rateInfo } = useCurrency()
   const navigate = useNavigate()
   const location = useLocation()
+  const isAssistantPage = location.pathname.replace(/\/+$/, '') === '/assistant'
   const [menuOpen, setMenuOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   const candidateNames = [user?.name, user?.full_name, user?.username]
     .map((value) => (typeof value === 'string' ? value.trim() : ''))
@@ -46,8 +56,10 @@ export default function AuthenticatedLayout({ children }) {
   }
 
   return (
-    <>
-      <header className="sticky top-0 z-40 border-b border-[var(--border-primary)] bg-[var(--surface-primary)]/95 backdrop-blur-xl">
+    <div className={isAssistantPage ? 'flex min-h-dvh flex-col' : ''}>
+      <header className={`sticky top-0 z-40 border-b border-[var(--border-primary)] bg-[var(--surface-primary)]/95 backdrop-blur-xl ${
+        isAssistantPage ? 'shrink-0' : ''
+      }`}>
         <div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
           <button
             type="button"
@@ -66,26 +78,17 @@ export default function AuthenticatedLayout({ children }) {
             </span>
           </button>
 
-          <nav className="hidden items-center gap-1 xl:flex" aria-label="Main navigation">
-            {navigation.map(({ label, path, icon: Icon }) => {
-              const active = location.pathname === path
-              return (
-                <button
-                  key={path}
-                  type="button"
-                  onClick={() => navigate(path)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                    active
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon size={15} />
-                  {label}
-                </button>
-              )
-            })}
-          </nav>
+          <div className="hidden min-w-0 items-center gap-2 md:flex">
+            <label className="sr-only" htmlFor="captax-display-currency">Display currency</label>
+            <select id="captax-display-currency" value={currency} onChange={(event) => { updatePreferences(event.target.value, jurisdiction) }} className="max-w-44 rounded-lg border border-[var(--border-primary)] bg-[var(--surface-secondary)] px-2.5 py-2 text-xs text-[var(--text-primary)]" title={rateInfo || 'Choose display currency'}>
+              {CURRENCIES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
+            </select>
+            <label className="sr-only" htmlFor="captax-tax-country">Tax jurisdiction</label>
+            <select id="captax-tax-country" value={jurisdiction} onChange={(event) => updatePreferences(currency, event.target.value)} className="max-w-36 rounded-lg border border-[var(--border-primary)] bg-[var(--surface-secondary)] px-2.5 py-2 text-xs text-[var(--text-primary)]" title="Tax jurisdiction">
+              {[['IN','India'],['US','United States'],['GB','United Kingdom'],['CA','Canada'],['AU','Australia'],['SG','Singapore'],['CH','Switzerland'],['DE','Germany'],['FR','France'],['JP','Japan']].map(([code, label]) => <option key={code} value={code}>{label} tax</option>)}
+            </select>
+
+          </div>
 
           <div className="relative shrink-0">
             <button
@@ -125,6 +128,18 @@ export default function AuthenticatedLayout({ children }) {
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setProfileOpen(true)
+                    }}
+                    className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <PencilLine size={16} />
+                    Edit profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={handleLogout}
                     className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-500/10 dark:text-red-300"
                   >
@@ -140,28 +155,42 @@ export default function AuthenticatedLayout({ children }) {
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto border-t border-[var(--border-secondary)] px-3 py-2 xl:hidden" aria-label="Mobile navigation">
-          {navigation.map(({ label, path, icon: Icon }) => {
-            const active = location.pathname === path
-            return (
-              <button
-                key={path}
-                type="button"
-                onClick={() => navigate(path)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                  active
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
-                }`}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            )
-          })}
+        <nav className="workspace-navigation overflow-x-auto border-t border-[var(--border-secondary)] px-3 py-2" aria-label="Main navigation">
+          <div className="mx-auto flex w-max min-w-full max-w-7xl justify-center gap-1">
+            {navigation.map(({ label, path, icon: Icon }) => {
+              const active = location.pathname === path
+              return (
+                <button
+                  key={path}
+                  type="button"
+                  onClick={() => navigate(path)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition ${
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  <Icon size={14} />
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </nav>
       </header>
-      {children}
-    </>
+      <div className={isAssistantPage
+        ? 'flex min-w-0 flex-1 flex-col'
+        : 'min-w-0 overflow-x-clip'}
+      >
+        {children}
+      </div>
+      {profileOpen && (
+        <ProfileDialog
+          user={user}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
+    </div>
   )
 }

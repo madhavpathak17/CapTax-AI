@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from io import BytesIO
+import math
 
 import pandas as pd
 from bson import ObjectId
@@ -104,7 +105,16 @@ def save_transactions(
             quantity = float(row["quantity"])
             price = float(row["price"])
 
-            if not symbol or quantity <= 0 or price < 0:
+            if (
+                not symbol
+                or not asset_type
+                or not currency
+                or not broker
+                or not math.isfinite(quantity)
+                or not math.isfinite(price)
+                or quantity <= 0
+                or price < 0
+            ):
                 raise ValueError("Invalid transaction values")
 
             if transaction_type not in {"BUY", "SELL"}:

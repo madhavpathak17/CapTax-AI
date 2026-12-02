@@ -78,6 +78,15 @@ class ForeignAssetResponse(BaseModel):
     created_at: datetime
 
 
+class ForeignAssetCurrencyTotal(BaseModel):
+    currency: str
+    current_value: float
+    peak_value: float
+    dividend_income: float
+    foreign_tax_paid: float
+    asset_count: int
+
+
 class ForeignAssetSummary(BaseModel):
     total_assets: int
 
@@ -86,5 +95,6 @@ class ForeignAssetSummary(BaseModel):
 
     total_dividend_income: float
     total_foreign_tax_paid: float
+    totals_by_currency: list[ForeignAssetCurrencyTotal] = []
 
     assets: list[ForeignAssetResponse]

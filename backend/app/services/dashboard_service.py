@@ -1,16 +1,13 @@
 from bson import ObjectId
 
-from app.services.capital_gains_service import (
-    calculate_user_capital_gains,
-)
+from app.algorithms.fifo import calculate_fifo
+from app.services.tax_analytics_service import calculate_tax_analytics
 
 from app.services.foreign_asset_service import (
     get_foreign_asset_summary,
 )
 
-from app.services.transaction_service import (
-    get_user_transactions,
-)
+from app.services.transaction_service import get_user_transactions
 
 
 def get_dashboard_summary(
@@ -20,9 +17,10 @@ def get_dashboard_summary(
         user_id
     )
 
-    capital_gains = calculate_user_capital_gains(
-        user_id
-    )
+    # Dashboard monetary gain metrics use a single reporting currency (INR)
+    # from the tax analytics engine; never sum raw values across currencies.
+    capital_gains = calculate_tax_analytics(user_id)
+    fifo_summary = calculate_fifo(transactions)
 
     foreign_assets = get_foreign_asset_summary(
         user_id
@@ -77,25 +75,15 @@ def get_dashboard_summary(
 
         "sell_transactions": sell_transactions,
 
-        "net_gain_loss": capital_gains[
-            "net_gain_loss"
-        ],
+        "net_gain_loss": capital_gains["net_gain_loss_inr"],
 
-        "total_gain": capital_gains[
-            "total_gain"
-        ],
+        "total_gain": capital_gains["total_gains_inr"],
 
-        "total_loss": capital_gains[
-            "total_loss"
-        ],
+        "total_loss": capital_gains["total_losses_inr"],
 
-        "short_term_gain": capital_gains[
-            "short_term_gain"
-        ],
+        "short_term_gain": capital_gains["short_term_gain_inr"],
 
-        "long_term_gain": capital_gains[
-            "long_term_gain"
-        ],
+        "long_term_gain": capital_gains["long_term_gain_inr"],
 
         "foreign_asset_count": foreign_assets[
             "total_assets"
@@ -119,9 +107,5 @@ def get_dashboard_summary(
 
         "foreign_currency_totals": foreign_currency_totals,
 
-        "remaining_holdings": len(
-            capital_gains[
-                "remaining_holdings"
-            ]
-        ),
+        "remaining_holdings": len(fifo_summary["remaining_holdings"]),
     }

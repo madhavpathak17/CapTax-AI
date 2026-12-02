@@ -4,6 +4,7 @@ from app.schemas.user import (
     ForgotPasswordRequest,
     ResetPasswordRequest,
     UserLogin,
+    UserProfileUpdate,
     UserRegister,
     UserResponse,
     TokenResponse,
@@ -11,6 +12,7 @@ from app.schemas.user import (
 from app.services.auth_service import (
     register_user,
     login_user,
+    update_user_profile,
     request_password_reset,
     reset_password,
 )
@@ -75,7 +77,37 @@ def get_me(current_user=Depends(get_current_user)):
         "username": current_user.get("username"),
         "mobile": current_user.get("mobile"),
         "email": current_user["email"],
+        "display_currency": current_user.get("display_currency", "INR"),
+        "tax_jurisdiction": current_user.get("tax_jurisdiction", "IN"),
     }
+
+
+@router.put("/me", response_model=UserResponse)
+def update_me(
+    profile: UserProfileUpdate,
+    current_user=Depends(get_current_user),
+):
+    try:
+        updated_user = update_user_profile(
+            user_id=current_user["_id"],
+            name=profile.name,
+            username=profile.username,
+            mobile=profile.mobile,
+        )
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+    if updated_user and updated_user.get("duplicate_username"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That username is already taken. Please choose another.",
+        )
+    if updated_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The account could not be found.",
+        )
+    return updated_user
 
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
