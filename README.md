@@ -41,3 +41,7 @@ The authenticated workspace includes an AI-powered assistant. It uses Groq's API
 ## Project Collaboration
 
 CapTax AI is developed collaboratively by the project team, with contributions across frontend development, backend services, and application improvements.
+
+## Project Maintenance
+
+The project follows a modular structure to keep its frontend, backend, and data-processing components organized and easier to maintain.
