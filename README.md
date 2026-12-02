@@ -49,3 +49,7 @@ The project follows a modular structure to keep its frontend, backend, and data-
 ## Project Goals
 
 CapTax AI aims to simplify investment transaction management by bringing broker data, capital gains calculations, and foreign asset information together in one application.
+
+## Application Benefits
+
+CapTax AI provides a centralized platform for organizing investment records, reviewing capital gains, and monitoring foreign asset information across multiple brokers.
